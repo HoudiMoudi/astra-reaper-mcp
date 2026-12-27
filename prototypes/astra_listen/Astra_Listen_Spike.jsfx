@@ -1,0 +1,59 @@
+desc:Astra Listen Spike (one instance only)
+options:gmem=AstraListenSpike_v1
+in_pin:left
+in_pin:right
+out_pin:left
+out_pin:right
+
+// Disposable-project, single-instance proof of concept.
+// Shared protocol: request token [0], completed token [2], sample rate [3],
+// frames [4], error [5] (1 = invalid transport/rate, 2 = interrupted).
+// Stereo interleaved samples begin at index 16. Max 192000 frames.
+// Lua writes request token last; JSFX writes completed token last.
+// No assignments to spl0/spl1. No audio-thread file I/O.
+
+@init
+ext_noinit = 1;
+ext_nodenorm = 1;
+seen = 0;
+active = 0;
+
+@block
+request = gmem[0];
+request != seen ? (
+  active = 0;
+  seen = request;
+  request > 0 ? (
+    gmem[2] = 0;
+    gmem[3] = 0;
+    gmem[4] = 0;
+    gmem[5] = 0;
+    play_state == 1 && srate >= 8000 && srate <= 192000 && srate == floor(srate) ? (
+      rate = srate;
+      target = rate; // exactly one second
+      pos = 0;
+      active = 1;
+    ) : (
+      gmem[5] = 1;
+      gmem[2] = seen;
+    );
+  );
+);
+active && (play_state != 1 || srate != rate) ? (
+  active = 0;
+  gmem[5] = 2;
+  gmem[2] = seen;
+);
+
+@sample
+active ? (
+  gmem[16 + pos * 2] = spl0;
+  gmem[17 + pos * 2] = spl1;
+  pos += 1;
+  pos >= target ? (
+    active = 0;
+    gmem[3] = rate;
+    gmem[4] = pos;
+    gmem[2] = seen;
+  );
+);
