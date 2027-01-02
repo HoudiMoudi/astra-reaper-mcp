@@ -1,4 +1,5 @@
 """Run: python -m unittest discover -s prototypes/astra_listen -v"""
+import base64
 import io
 import unittest
 import wave
@@ -89,7 +90,7 @@ class ListenProbeTests(unittest.TestCase):
         self.assertEqual(len(audio), 2)
         prefix, data = audio[0].split(",")
         self.assertEqual(prefix, "data:audio/wav;base64")
-        with wave.open(io.BytesIO(lp.base64.b64decode(data))) as wav:
+        with wave.open(io.BytesIO(base64.b64decode(data))) as wav:
             self.assertEqual(wav.getparams()[:4], (2, 2, lp.RATE, lp.RATE * lp.SECONDS))
         text = " ".join(p["text"] for p in parts if p["type"] == "input_text")
         self.assertNotIn("subtle", text)

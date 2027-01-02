@@ -9,6 +9,11 @@ All notable changes to ReaperMCP will be documented in this file.
 - `project_export_audio` can render one section (`start`/`end`) and turn off
   the project's render normalization, limiter, fades and trimming
   (`raw=True`), so two renders can be compared fairly.
+- `listen_compare` measures a before/after pair and can ask an audio model
+  over OpenRouter or OpenAI which clip is more compressed, reverberant or
+  bright. Uploading is off until configured and has a spending limit.
+- `listen_direct` returns renders as audio, for models that can hear.
+- A `listening` profile with the tools for that workflow.
 - `project_open` accepts `new_tab=True` to open a project in a new tab, or
   switch to its tab if it is already open. The current project stays open,
   so REAPER's save prompt no longer blocks the bridge when it has unsaved

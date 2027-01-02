@@ -8,35 +8,28 @@ never a recording, and scores the answers against what was really changed.
     OPENROUTER_API_KEY=... python listen_probe.py --save clips
     OPENAI_API_KEY=... python listen_probe.py --provider openai
 
-Needs numpy, scipy and pyloudnorm (pip install -e ".[analysis]").
+Needs this package with its analysis extra (pip install -e ".[analysis]").
 """
 import argparse
-import base64
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 import io
 import json
 import os
 from pathlib import Path
-import re
 import secrets
 import threading
-import urllib.error
-import urllib.request
 import wave
 
 import numpy as np
 import pyloudnorm
 from scipy import ndimage, signal
 
+from reaper_mcp.listening import PROVIDERS, build_body, cost_of, read_answer, send
+
 RATE = 48000
 SECONDS = 6
 TARGET_LUFS = -23.0
-
-PROVIDERS = {
-    "openrouter": ("https://openrouter.ai/api/v1/responses", "OPENROUTER_API_KEY", "openai/gpt-6.3-astra"),
-    "openai": ("https://api.openai.com/v1/responses", "OPENAI_API_KEY", "gpt-6.3-astra"),
-}
 
 # What B sounds like next to A, and the answer when the clips are swapped.
 OPPOSITE = {
@@ -224,53 +217,8 @@ def build_trials(rng, rounds, which=False) -> list:
 
 
 def build_request(trial, model, route=None, effort=None) -> dict:
-    content = []
-    for label, clip in zip("AB", trial.clips):
-        if len(trial.clips) > 1:
-            content.append({"type": "input_text", "text": f"Clip {label}:"})
-        data = base64.b64encode(to_wav(clip)).decode("ascii")
-        content.append({"type": "input_audio", "audio_url": f"data:audio/wav;base64,{data}"})
-    content.append({"type": "input_text", "text": (
-        f"{trial.question} Judge only by listening. Reply with JSON only: "
-        f'{{"answer": "..."}}, where answer is one of: {", ".join(trial.answers)}.')})
-    body = {"model": model, "input": [{"role": "user", "content": content}],
-            "max_output_tokens": 2000, "store": False}
-    if effort:
-        body["reasoning"] = {"effort": effort}
-    if route:
-        body["provider"] = {"only": [route]}
-    return body
-
-
-def read_answer(response, answers):
-    """The model's choice, or None if it gave no usable one."""
-    text = "".join(part.get("text", "") for item in response.get("output", [])
-                   if item.get("type") == "message" for part in item.get("content", []))
-    for match in reversed(re.findall(r'"answer"\s*:\s*"([^"]*)"', text)):
-        if match.strip().lower() in answers:
-            return match.strip().lower()
-    return None
-
-
-def send(url, key, body) -> dict:
-    request = urllib.request.Request(  # noqa: S310 - url comes from PROVIDERS
-        url, json.dumps(body).encode(), {"Authorization": f"Bearer {key}", "Content-Type": "application/json"})
-    for last_try in (False, True):
-        try:
-            with urllib.request.urlopen(request, timeout=180) as reply:  # noqa: S310
-                return json.load(reply)
-        except urllib.error.HTTPError as e:
-            # OpenRouter answers 502 when the upstream model returned nothing.
-            if e.code != 502 or last_try:
-                raise RuntimeError(f"HTTP {e.code}: {e.read(600).decode(errors='replace')}") from None
-
-
-def cost_of(response) -> float:
-    usage = response.get("usage") or {}
-    if usage.get("cost") is not None:
-        return float(usage["cost"])
-    # OpenAI sends no price. Astra's list price, which already fits its audio tokens.
-    return usage.get("input_tokens", 0) * 8e-6 + usage.get("output_tokens", 0) * 40e-6
+    return build_body(model, [to_wav(clip) for clip in trial.clips], trial.question, trial.answers,
+                      {"only": [route]} if route else None, effort)
 
 
 def run(trials, ask, max_cost) -> list:

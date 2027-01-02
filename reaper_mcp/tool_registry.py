@@ -110,6 +110,15 @@ BUILTIN_PROFILES: dict[str, ToolProfile] = {
         },
         instruction_packs=["core", "postproduction"],
     ),
+    "listening": ToolProfile(
+        name="listening",
+        include_modules={
+            "transport_tools", "track_tools", "project_tools", "selection_tools",
+            "marker_tools", "fx_tools", "inventory_tools", "pipeline_tools",
+            "analysis_tools", "listening_tools", "loops_tools",
+        },
+        instruction_packs=["core", "mixing"],
+    ),
     "minimal": ToolProfile(
         name="minimal",
         include_modules={
@@ -138,7 +147,7 @@ PROFILES: dict[str, set[str] | None] = {
 _EXPECTED_MODULES = frozenset({
     "analysis_tools", "chops_tools", "compose_edit_tools", "compose_tools",
     "demo_tools", "envelope_tools", "fx_tools", "inventory_tools",
-    "item_tools", "loops_tools", "marker_tools", "midi_tools", "mix_tools",
+    "item_tools", "listening_tools", "loops_tools", "marker_tools", "midi_tools", "mix_tools",
     "patterns_tools", "pipeline_tools", "project_tools", "quantize_tools",
     "script_tools", "selection_tools", "send_tools", "sidechain_tools", "take_tools",
     "template_tools", "tempo_tools", "track_tools", "transport_tools",

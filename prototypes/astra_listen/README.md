@@ -100,6 +100,10 @@ Synthetic loops, loudness-matched, about half a cent per request or less.
 | More bass | 5/8, 5/8 | 0/4, 0/4 |
 | Wider | 3/8, 6/8 | 0/4, 0/4 |
 
+A later run through `listen_compare` showed false positives: with only
+compression added, it also heard more reverb and more brightness, in both clip
+orders. Ask only about the quality that was changed.
+
 It answered "centre" for every left or right beep, and "identical" for all
 eight identical pairs. So: ask about one named quality, not "what changed?",
 and take bass and stereo width from the analysis tools. The samples are small
