@@ -1,5 +1,7 @@
 import json
+import math
 import os
+import time
 
 from mcp.server.fastmcp import FastMCP
 from reaper_mcp_shared.error_codes import ReaperMCPError, ErrorCode
@@ -51,6 +53,55 @@ def _resolve_render_output(path: str, source: str, pattern: str) -> tuple:
     if source == "stems":
         return directory, (pattern or "$track")
     return directory, filename
+
+
+# REAPER's RENDER_BOUNDSFLAG values, as names for the export result.
+_RENDER_BOUNDS = (
+    "custom", "entire_project", "time_selection", "all_regions",
+    "selected_items", "selected_regions", "all_markers", "selected_markers",
+)
+
+# Some filesystems store modification times in 2-second steps.
+_MTIME_TOLERANCE = 2.0
+
+
+def _check_render_range(start, end) -> None:
+    if start is None and end is None:
+        return
+    if start is None or end is None:
+        raise ReaperMCPError(ErrorCode.MISSING_PARAMETER, "start and end must be given together")
+    if not (math.isfinite(start) and math.isfinite(end) and 0 <= start < end):
+        raise ReaperMCPError(
+            ErrorCode.VALUE_OUT_OF_RANGE,
+            f"start/end must be seconds with 0 <= start < end, got {start} and {end}",
+        )
+
+
+def _check_rendered_files(targets: list, started_at: float) -> list:
+    """Confirm every file REAPER said it would write was written just now.
+
+    The render action reports nothing back, so a cancelled or failed render
+    looks the same as a good one, and an older file at the same path would
+    be taken for the new one.
+    """
+    files = []
+    for target in targets:
+        try:
+            info = os.stat(target)
+        except OSError:
+            raise ReaperMCPError(
+                ErrorCode.COMMAND_FAILED, f"REAPER did not write the file: {target}",
+            ) from None
+        if info.st_mtime < started_at - _MTIME_TOLERANCE:
+            raise ReaperMCPError(
+                ErrorCode.COMMAND_FAILED,
+                f"REAPER did not replace the older file at {target}",
+            )
+        if info.st_size == 0:
+            raise ReaperMCPError(ErrorCode.COMMAND_FAILED, f"REAPER wrote an empty file: {target}")
+        files.append({"path": target, "size_bytes": info.st_size})
+    return files
+
 
 # Per-field byte cap for project render metadata. Tags are short descriptors;
 # anything approaching 1 KB almost certainly means wrong data was piped in.
@@ -190,8 +241,14 @@ def register(mcp: FastMCP):
         source: str = "master",
         track_indices: str = "",
         pattern: str = "",
+        start: float | None = None,
+        end: float | None = None,
+        raw: bool = False,
     ) -> dict:
         """Render project to audio file(s) on disk.
+
+        Fails if REAPER did not write the files. The project's own render
+        settings are put back afterwards.
 
         Args:
             path: Output file path. For source="master" this is the exact
@@ -206,7 +263,15 @@ def register(mcp: FastMCP):
             pattern: Filename pattern for stems, e.g. "$track" (the default
                 when source="stems" and pattern isn't given). Ignored for
                 source="master", which uses path's own filename instead.
+            start: Start of the section to render, in seconds. Give `end`
+                too. Without both, the range set in the project's render
+                dialog is used; the result's `bounds` says which.
+            end: End of the section, in seconds.
+            raw: True turns off the project's render normalization, limiter,
+                fades and trimming. Use it for files you will measure or
+                compare. False (default) keeps them, for a final export.
         """
+        _check_render_range(start, end)
         fmt = format.lower()
         if fmt not in ALLOWED_EXPORT_FORMATS:
             raise ReaperMCPError(
@@ -237,13 +302,28 @@ def register(mcp: FastMCP):
             for ti in src_list:
                 await client.execute("track_select", track_index=int(ti), selected=True)
 
-        return await client.execute_long(
+        section = {} if start is None else {"start": start, "end": end}
+        started_at = time.time()
+        response = await client.execute_long(
             "project_export_audio",
             render_dir=render_dir,
             render_pattern=render_pattern,
             format_code=_RENDER_FORMAT_CODES[fmt],
             source=source,
+            raw=raw,
+            **section,
         )
+        result = dict(response.get("data", response))
+        targets = result.pop("targets", None) or []
+        if not targets and source == "master":
+            targets = [path]
+        # No list of stems means nothing to check, so don't claim success.
+        result["rendered"] = bool(targets)
+        result["files"] = _check_rendered_files(targets, started_at)
+        flag = int(result.pop("bounds_flag", -1))
+        result["bounds"] = _RENDER_BOUNDS[flag] if 0 <= flag < len(_RENDER_BOUNDS) else "unknown"
+        result["postprocessing"] = bool(result.pop("postprocessing_flags", 0))
+        return result
 
     @mcp.tool()
     async def project_undo(steps: int = 1) -> dict:

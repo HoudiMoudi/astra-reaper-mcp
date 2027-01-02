@@ -173,7 +173,7 @@ Project lifecycle, save/load, rendering, undo. Source: `project_tools.py`.
 | `project_open(path, new_tab=False)` | Open a project file. Replaces the current tab's project by default; `new_tab=True` opens it in a new tab, or switches to its tab if it is already open. |
 | `project_save()` | Save the current project. |
 | `project_save_as(path)` | Save the project to a new path. |
-| `project_export_audio(path, format="wav")` | Render the project to audio. Supported formats: `wav`, `mp3`, `ogg`, `flac`, `aiff`. |
+| `project_export_audio(path, format="wav", source="master", track_indices="", pattern="", start=None, end=None, raw=False)` | Render the master mix or track stems to audio (`wav`, `mp3`, `ogg`, `flac`, `aiff`). `start`/`end` render one section; `raw=True` turns off render normalization, limiting, fades and trimming, for files you will measure or compare. Fails if REAPER did not write the files, and puts the project's render settings back. |
 | `project_undo(steps=1)` | Undo the last step, or the last `steps` (1-100) in one call, and report every step undone. Every change made through these tools is one named undo step (`MCP: <tool>`), and a batch call is one step for the whole call. |
 | `project_redo(steps=1)` | Redo the last undone step, or the last `steps` (1-100) in one call. |
 | `project_undo_group()` | Undo every step of the most recent multi-command tool run (say, everything `engine_mix` just did). Steps of such a run are named `MCP: <tool>#<run> > <command>`; it stops at the first step from anything else, and refuses when the last step wasn't from such a run. |
