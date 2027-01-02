@@ -54,6 +54,20 @@ bad track or index lands in the response's `errors` array without aborting
 the rest. It deletes plugins the user may have added themselves, so on an
 existing project confirm before clearing a chain.
 
+## Listening to a change — `listen_compare` / `listen_direct`
+1. Render the section before the change: `project_export_audio(path, start=.., end=.., raw=True)`, 10-15 s.
+2. Make the change, or switch the plugin with `fx_disable` / `fx_enable`.
+3. Render the same `start`/`end` to a second file.
+4. Can you take audio input yourself (GPT-6.3 Astra)? Call `listen_direct`.
+   If not (Claude), call `listen_compare`. It measures for free; that often
+   answers the question already.
+5. Only if it doesn't, ask the user whether the clips may be sent to the
+   audio model, and name the estimated cost. Then use `upload=True`.
+   Their yes covers that change, not every later one, unless they say so.
+Ask only about the quality you changed: about others the model gives
+confident false answers. Treat "unclear" as no
+audible difference, and trust the measurements for bass, width and loudness.
+
 ## `setup_sidechain(source_track, target_track, amount, ...)` — kick→bass/pad pumping
 Creates aux send on channels 3/4, pin-maps compressor sidechain inputs, tunes the pump.
 Amount 0-1: 0.4 subtle, 0.7 typical, 0.9 heavy.

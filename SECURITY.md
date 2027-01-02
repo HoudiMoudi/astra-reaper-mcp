@@ -12,7 +12,7 @@ This is a solo-maintained project, so response times aren't guaranteed on a fixe
 
 ## Scope
 
-Reaper-MCP runs locally and talks to REAPER over a file-based IPC bridge on your own machine — there's no server, no cloud component, and no network exposure by design. Relevant reports include things like:
+Reaper-MCP runs locally and talks to REAPER over a file-based IPC bridge on your own machine — there's no server and no network exposure by design. The one outgoing connection is the optional listening API (`listen_compare` with `upload=True`), which is off until you configure a provider. Relevant reports include things like:
 
 - A way for a malicious project file, MIDI data, or MCP tool call to trigger unintended file access, code execution, or data exfiltration
 - Path traversal or injection through any tool parameter

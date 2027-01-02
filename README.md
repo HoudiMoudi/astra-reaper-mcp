@@ -34,9 +34,9 @@
 
 ReaperMCP connects any MCP-compatible AI assistant to [REAPER](https://www.reaper.fm/), giving it full control over music production. Talk to your AI assistant and it composes, mixes, masters, and *measures* your music in real-time — the AI chooses every note, rhythm, and CC itself.
 
-**181 tools across 26 modules** cover the full workflow: MIDI composition and patterns, a vocal-chop pipeline, FX and automatic genre-tuned mixing/mastering (35 style profiles), sends and routing, and post-production QC — batch editing, ReaScript automation, silence/click detection.
+**183 tools across 27 modules** cover the full workflow: MIDI composition and patterns, a vocal-chop pipeline, FX and automatic genre-tuned mixing/mastering (35 style profiles), sends and routing, and post-production QC — batch editing, ReaScript automation, silence/click detection.
 
-**No cloud. Nothing leaves your machine.** ReaperMCP runs entirely locally through a file-based Lua IPC bridge inside REAPER — your project, audio, and MIDI stay on your computer. Bring whatever AI client you already use (Claude Desktop, Claude Code, Cursor, any MCP client) — ReaperMCP handles REAPER.
+**Local by default.** Nothing leaves your machine unless you turn on the optional [listening API](docs/TOOLS.md#listening) and approve an upload, or your AI client can hear and calls `listen_direct`. ReaperMCP runs locally through a file-based Lua IPC bridge inside REAPER — your project, audio, and MIDI stay on your computer. Bring whatever AI client you already use (Claude Desktop, Claude Code, Cursor, any MCP client) — ReaperMCP handles REAPER.
 
 **If this is useful to you, a star helps other people find it** — that's the whole marketing budget for this project. Want to help keep it maintained? Click the **Sponsor** badge up top.
 
@@ -59,7 +59,7 @@ ReaperMCP works with any AI client that supports the [Model Context Protocol](ht
 ## Why ReaperMCP?
 
 - **Deep control, not just playback.** Most AI-audio integrations expose basic transport — play, stop, record. ReaperMCP exposes REAPER's actual production surface: genre-aware automatic mixing/mastering across 35 style profiles, a vocal-chop pipeline, drum-pattern and chord-progression shorthand, and post-production QC. The AI can produce a track end-to-end, not just push buttons on one you already made.
-- **100% local.** No cloud calls, no API keys, nothing leaves your machine — REAPER and the AI talk over a file-based bridge on disk, not a server you don't control.
+- **Local by default.** No cloud calls and no API keys, except for the optional listening API, which is off until you set it up — REAPER and the AI talk over a file-based bridge on disk, not a server you don't control.
 - **Actively maintained.** CI runs the full test suite across 3 OS × 4 Python versions on every change. Issues get read, discussed, and shipped — not just filed and forgotten.
 - **Composable with companion tools.** Pairs with [SongForge-MCP](https://github.com/xDarkzx/SongForge-MCP) (local AI music/vocal generation) and [Audacity-MCP](https://github.com/xDarkzx/Audacity-MCP) (audio cleanup, mastering, and local transcription) — generate, produce, and clean up without leaving the same AI conversation.
 
@@ -166,7 +166,7 @@ Open your AI client and start talking:
 
 ## Features
 
-### 181 Tools Across 26 Modules
+### 183 Tools Across 27 Modules
 
 | Category | Tools | Highlights |
 |----------|------:|------------|
@@ -201,13 +201,14 @@ Open your AI client and start talking:
 
 ### Tool profiles
 
-The default 181-tool surface is designed for full-featured frontier models. Smaller/cheaper models (Groq Llama 3 caps at 128 tools, some local models lower still) will silently truncate. Set `REAPER_MCP_PROFILE` in your client's server config to pick a workflow-specific subset:
+The default 183-tool surface is designed for full-featured frontier models. Smaller/cheaper models (Groq Llama 3 caps at 128 tools, some local models lower still) will silently truncate. Set `REAPER_MCP_PROFILE` in your client's server config to pick a workflow-specific subset:
 
 | Profile | Tools | For |
 |---------|------:|-----|
 | `full` *(default)* | ~180 | Frontier models — Claude, GPT-4, Gemini |
 | `composition` | ~130 | Writing / editing music (includes patterns, loops, batch item/marker edits, ReaScript) |
 | `mixing` | ~71 | Mixing, mastering, bus pipelines |
+| `listening` | ~100 | Change effects, render, compare before/after |
 | `analysis` | ~53 | Inspect + measure only |
 | `minimal` | ~43 | Smoke test / basic control |
 
@@ -313,7 +314,7 @@ Reaper-MCP/
 │   │       ├── pop.py              # 4 pop subgenres
 │   │       ├── electronic.py       # synthwave, lofi, ambient, hiphop
 │   │       └── _shared.py          # Shared role → EQ/comp library
-│   └── tools/                      # 26 modules, 181 auto-registered tools
+│   └── tools/                      # 27 modules, 183 auto-registered tools
 │       ├── transport_tools.py      # Playback and recording (11)
 │       ├── track_tools.py          # Track management + freeze (18)
 │       ├── template_tools.py       # Track templates (4)
@@ -337,6 +338,7 @@ Reaper-MCP/
 │       ├── patterns_tools.py       # create_drum_pattern, create_chord_progression (2)
 │       ├── loops_tools.py          # scan_audio_folder, detect_common_bpm, load_loops (3)
 │       ├── chops_tools.py          # Vocal chop pipeline + primitives (10)
+│       ├── listening_tools.py      # Before/after listening: measure, ask an audio model, or hear it directly (2, optional deps)
 │       ├── analysis_tools.py       # LUFS, clipping, spectrum, stereo field, silence/peak/region QC (7, optional deps)
 │       ├── script_tools.py         # ReaScript discovery + execution (2)
 │       ├── demo_tools.py           # demo_edm_project (1)

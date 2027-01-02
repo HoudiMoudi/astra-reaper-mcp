@@ -1391,55 +1391,99 @@ function project.project_export_audio(p)
     end
   end
 
-  reaper.GetSetProjectInfo_String(0, "RENDER_FILE", p.render_dir, true)
-  reaper.GetSetProjectInfo_String(0, "RENDER_PATTERN", p.render_pattern, true)
-  local format_ok = reaper.GetSetProjectInfo_String(0, "RENDER_FORMAT", p.format_code, true)
-
-  -- RENDER_SETTINGS is a bitmask; only touch the source-selection bits,
-  -- preserve everything else (2nd-pass render, normalize, etc.) via
-  -- read-modify-write. Values confirmed against cfillion's published
-  -- render-preset script (0x0000 = master mix, 0x0003 = stems of selected
-  -- tracks) after an initial wrong guess (0x0002) rendered a single master
-  -- file instead of stems — verified for real by inspecting rendered files
-  -- on disk, not just by trusting the read-back matched what was sent.
-  -- NOTE: RENDER_SETTINGS is NOT a string-type project info key
-  -- (GetSetProjectInfo_String round-tripped it as "") — it's numeric, so
-  -- this uses GetSetProjectInfo instead.
-  local settings = reaper.GetSetProjectInfo(0, "RENDER_SETTINGS", 0, false)
-  local SOURCE_MASK = 0x0003
-  settings = settings & ~SOURCE_MASK
-  if source == "stems" then
-    settings = settings | 0x0003
+  if (p.start == nil) ~= (p["end"] == nil) then
+    return nil, "start and end must be given together"
   end
-  reaper.GetSetProjectInfo(0, "RENDER_SETTINGS", settings, true)
 
-  -- Read every value straight back from REAPER after writing it, so the
-  -- caller can see exactly what's actually stored, not just what was sent.
-  local _, readback_file = reaper.GetSetProjectInfo_String(0, "RENDER_FILE", "", false)
-  local _, readback_pattern = reaper.GetSetProjectInfo_String(0, "RENDER_PATTERN", "", false)
-  local _, readback_format = reaper.GetSetProjectInfo_String(0, "RENDER_FORMAT", "", false)
-  local readback_settings = reaper.GetSetProjectInfo(0, "RENDER_SETTINGS", 0, false)
-  local n_selected = reaper.CountSelectedTracks(0)
-
-  reaper.Main_OnCommand(42230, 0)  -- render using current settings, no dialog
-  return {
-    rendered = true,
-    source = source,
-    format_ok = format_ok,
-    selected_track_count = n_selected,
-    sent = {
-      render_dir = p.render_dir,
-      render_pattern = p.render_pattern,
-      format_code = p.format_code,
-      render_settings = settings,
-    },
-    readback = {
-      render_file = readback_file,
-      render_pattern = readback_pattern,
-      render_format = readback_format,
-      render_settings = readback_settings,
-    },
+  -- These are the user's own render-dialog settings, saved with the
+  -- project. Remember every one this function writes and put it back after
+  -- the render, whether or not the render worked.
+  local STRING_KEYS = {"RENDER_FILE", "RENDER_PATTERN", "RENDER_FORMAT"}
+  local NUMBER_KEYS = {
+    "RENDER_SETTINGS", "RENDER_BOUNDSFLAG", "RENDER_STARTPOS", "RENDER_ENDPOS",
+    "RENDER_TAILFLAG", "RENDER_NORMALIZE", "RENDER_ADDTOPROJ",
   }
+  local saved = {}
+  for _, key in ipairs(STRING_KEYS) do
+    local _, value = reaper.GetSetProjectInfo_String(0, key, "", false)
+    saved[key] = value
+  end
+  for _, key in ipairs(NUMBER_KEYS) do
+    saved[key] = reaper.GetSetProjectInfo(0, key, 0, false)
+  end
+
+  local function set_number(key, value)
+    reaper.GetSetProjectInfo(0, key, value, true)
+  end
+
+  local function restore()
+    for _, key in ipairs(STRING_KEYS) do
+      reaper.GetSetProjectInfo_String(0, key, saved[key] or "", true)
+    end
+    for _, key in ipairs(NUMBER_KEYS) do set_number(key, saved[key]) end
+  end
+
+  local function render()
+    reaper.GetSetProjectInfo_String(0, "RENDER_FILE", p.render_dir, true)
+    reaper.GetSetProjectInfo_String(0, "RENDER_PATTERN", p.render_pattern, true)
+    local format_ok = reaper.GetSetProjectInfo_String(0, "RENDER_FORMAT", p.format_code, true)
+
+    -- RENDER_SETTINGS is a bitmask; replace every bit that picks WHAT is
+    -- rendered and preserve the rest (2nd-pass render, mono handling, ...).
+    -- Clearing only &1|&2 is not enough: "selected media items" (&32, &64),
+    -- "selected tracks via master" (&128), the render matrix (&8) or razor
+    -- edits (&4096) left over from the dialog would otherwise still apply,
+    -- and a "master" export would hold something else.
+    -- 0x0003 = stems of selected tracks, confirmed by inspecting rendered
+    -- files on disk (0x0002 rendered a single master file instead).
+    -- NOTE: it is numeric, GetSetProjectInfo_String round-trips it as "".
+    local SOURCE_MASK = 1 | 2 | 8 | 32 | 64 | 128 | 4096
+    local settings = math.floor(saved.RENDER_SETTINGS) & ~SOURCE_MASK
+    if source == "stems" then settings = settings | 0x0003 end
+    set_number("RENDER_SETTINGS", settings)
+
+    -- &1 adds the file to the project, &2 skips files that look silent.
+    set_number("RENDER_ADDTOPROJ", 0)
+
+    if p.start ~= nil then
+      set_number("RENDER_BOUNDSFLAG", 0)  -- custom time bounds
+      set_number("RENDER_STARTPOS", p.start)
+      set_number("RENDER_ENDPOS", p["end"])
+      set_number("RENDER_TAILFLAG", 0)    -- exactly the requested length
+    end
+    -- 0 turns off normalizing, limiting, fades, trimming and padding.
+    if p.raw then set_number("RENDER_NORMALIZE", 0) end
+
+    -- Read back what REAPER actually stored, not just what was sent.
+    local _, render_format = reaper.GetSetProjectInfo_String(0, "RENDER_FORMAT", "", false)
+    local _, target_list = reaper.GetSetProjectInfo_String(0, "RENDER_TARGETS", "", false)
+    local targets = {}
+    for target in (target_list or ""):gmatch("[^;]+") do targets[#targets + 1] = target end
+    local bounds_flag = reaper.GetSetProjectInfo(0, "RENDER_BOUNDSFLAG", 0, false)
+
+    local result = {
+      source = source,
+      format_ok = format_ok,
+      render_format = render_format,
+      selected_track_count = reaper.CountSelectedTracks(0),
+      render_settings = reaper.GetSetProjectInfo(0, "RENDER_SETTINGS", 0, false),
+      bounds_flag = bounds_flag,
+      postprocessing_flags = reaper.GetSetProjectInfo(0, "RENDER_NORMALIZE", 0, false),
+      targets = targets,
+    }
+    if bounds_flag == 0 then
+      result.start = reaper.GetSetProjectInfo(0, "RENDER_STARTPOS", 0, false)
+      result["end"] = reaper.GetSetProjectInfo(0, "RENDER_ENDPOS", 0, false)
+    end
+
+    reaper.Main_OnCommand(42230, 0)  -- render using current settings, no dialog
+    return result
+  end
+
+  local ok, result = pcall(render)
+  restore()
+  if not ok then return nil, "Render failed: " .. tostring(result) end
+  return result
 end
 
 local MAX_UNDO_STEPS = 100

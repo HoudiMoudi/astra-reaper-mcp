@@ -23,7 +23,7 @@ array — it doesn't abort the rest of the batch, so don't retry the whole
 call over one failed entry, just look at what actually happened.
 
 ## QC pass — `analyze_silence` / `analyze_peaks` / `analyze_region_qc`
-Render first (`project_export_audio`), same as the mixing analysis tools.
+Render first (`project_export_audio` with `raw=True`), same as the mixing analysis tools.
 `analyze_region_qc` needs `marker_get_all()`'s region list passed in
 directly — it does not query REAPER itself. These flag **candidates for
 human review**, not confirmed defects (an intentional dramatic pause

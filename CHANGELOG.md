@@ -6,6 +6,14 @@ All notable changes to ReaperMCP will be documented in this file.
 
 ### Added
 
+- `project_export_audio` can render one section (`start`/`end`) and turn off
+  the project's render normalization, limiter, fades and trimming
+  (`raw=True`), so two renders can be compared fairly.
+- `listen_compare` measures a before/after pair and can ask an audio model
+  over OpenRouter or OpenAI which clip is more compressed, reverberant or
+  bright. Uploading is off until configured and has a spending limit.
+- `listen_direct` returns renders as audio, for models that can hear.
+- A `listening` profile with the tools for that workflow.
 - `project_open` accepts `new_tab=True` to open a project in a new tab, or
   switch to its tab if it is already open. The current project stays open,
   so REAPER's save prompt no longer blocks the bridge when it has unsaved
@@ -23,6 +31,13 @@ All notable changes to ReaperMCP will be documented in this file.
 
 ### Fixed
 
+- `project_export_audio` reported success even when REAPER wrote no file. It
+  now checks the files and returns their paths and sizes. It also left its
+  own render settings in the project, and a leftover "selected items" or
+  render-matrix source in the render dialog could replace the master mix;
+  the source is now always the one asked for, and the project's render
+  settings are restored. The `sent` and `readback` fields are gone from the
+  result.
 - **macOS: every call failed with "REAPER MCP server not running" although
   REAPER's script was running** (issue #57). The Lua bridge builds its IPC
   folder from `$TMPDIR`, which is `/var/folders/.../T/` for an app started

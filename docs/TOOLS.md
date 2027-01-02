@@ -1,6 +1,6 @@
 # Tools Reference
 
-Complete reference for every MCP tool exposed by ReaperMCP — **181 tools across 26 modules**. Grouped by domain; each tool links to its source module.
+Complete reference for every MCP tool exposed by ReaperMCP — **183 tools across 27 modules**. Grouped by domain; each tool links to its source module.
 
 > All tools are async. Numeric inputs are range-validated before being sent to REAPER. Track/item indices are 0-based.
 
@@ -12,10 +12,11 @@ Set `REAPER_MCP_PROFILE=<name>` in your MCP client's server config to register o
 
 | Profile | Modules | Exact Tools | Instruction Chars | Use when |
 |---------|--------:|------------:|------------------:|----------|
-| `full` | 26 | 181 | ~14.9k | Default. You're on Claude / GPT-4 / Gemini-class models. |
+| `full` | 27 | 183 | ~14.9k | Default. You're on Claude / GPT-4 / Gemini-class models. |
 | `composition` | 17 | 138 | ~8.4k | Writing or editing music (incl. patterns, loops, vocal chops, batch item/marker edits, ReaScript). Drops FX, mix, sidechain, analysis. |
 | `production` | 18 | 144 | ~11.8k | MIDI instruments, stem bouncing, FX chains (`setup_fx_chain`/`setup_effect_bus`), and mixing. Also gets `compose_tools` (`get_track_instruments`/`analyze_score`/`compose_arrangement`) — previously missing despite loading the composition instructions. Drops arrangement helpers (patterns/chops). |
 | `mixing` | 12 | 84 | ~9.5k | Mixing / mastering / bus pipelines, including batch FX setup (`setup_fx_chain`/`setup_effect_bus`). Drops MIDI / most composition. |
+| `listening` | 11 | 97 | ~8.2k | Change effects, render and compare before/after with `listen_compare` or `listen_direct`. |
 | `analysis` | 6 | 62 | ~4.6k | Inspect and measure only. Read-mostly workflow. |
 | `minimal` | 4 | 52 | ~2.4k | Smoke test / basic control surface. |
 
@@ -101,6 +102,7 @@ On startup the server writes a banner to stderr confirming the active profile, r
 | [Loop Library](#loop-library) | `loops_tools.py` | 3 |
 | [Vocal Chops](#vocal-chops) | `chops_tools.py` | 10 |
 | [Audio Analysis](#audio-analysis) | `analysis_tools.py` | 7 |
+| [Listening](#listening) | `listening_tools.py` | 2 |
 | [ReaScript](#reascript) | `script_tools.py` | 2 |
 | [Demo](#demo) | `demo_tools.py` | 1 |
 
@@ -173,7 +175,7 @@ Project lifecycle, save/load, rendering, undo. Source: `project_tools.py`.
 | `project_open(path, new_tab=False)` | Open a project file. Replaces the current tab's project by default; `new_tab=True` opens it in a new tab, or switches to its tab if it is already open. |
 | `project_save()` | Save the current project. |
 | `project_save_as(path)` | Save the project to a new path. |
-| `project_export_audio(path, format="wav")` | Render the project to audio. Supported formats: `wav`, `mp3`, `ogg`, `flac`, `aiff`. |
+| `project_export_audio(path, format="wav", source="master", track_indices="", pattern="", start=None, end=None, raw=False)` | Render the master mix or track stems to audio (`wav`, `mp3`, `ogg`, `flac`, `aiff`). `start`/`end` render one section; `raw=True` turns off render normalization, limiting, fades and trimming, for files you will measure or compare. Fails if REAPER did not write the files, and puts the project's render settings back. |
 | `project_undo(steps=1)` | Undo the last step, or the last `steps` (1-100) in one call, and report every step undone. Every change made through these tools is one named undo step (`MCP: <tool>`), and a batch call is one step for the whole call. |
 | `project_redo(steps=1)` | Redo the last undone step, or the last `steps` (1-100) in one call. |
 | `project_undo_group()` | Undo every step of the most recent multi-command tool run (say, everything `engine_mix` just did). Steps of such a run are named `MCP: <tool>#<run> > <command>`; it stops at the first step from anything else, and refuses when the last step wasn't from such a run. |
@@ -582,6 +584,26 @@ can't reliably tell a breath apart from quiet room tone; see `CHANGELOG.md`
 for the full reasoning. This whole feature needs real-world testing with
 post-production users before its output should be trusted as more than a
 rough first pass.
+
+## Listening
+
+Compare a section before and after a change. Source: `listening_tools.py`. Needs the same `[analysis]` extra as Audio Analysis.
+
+| Tool | Description |
+|------|-------------|
+| `listen_compare(before_path, after_path, questions="", upload=False)` | For assistants that can't hear, such as Claude. Returns free local measurements (loudness, bass, treble, width, crest factor). With `upload=True`, also asks an audio model which clip has more of each quality named in `questions` ("compression", "reverb" and "brightness" passed a blind test), twice with the clips swapped. |
+| `listen_direct(path, compare_path="")` | For models that take audio input, such as GPT-6.3 Astra. Returns the clip, or a level-matched pair, as audio. No API key needed. |
+
+Uploading is off until you set these in the server's environment:
+
+| Variable | Meaning |
+|---|---|
+| `REAPER_MCP_LISTEN_PROVIDER` | `openrouter` or `openai` |
+| `OPENROUTER_API_KEY` / `OPENAI_API_KEY` | Key for that provider. Never commit it. |
+| `REAPER_MCP_LISTEN_MODEL` | Optional, default GPT-6.3 Astra |
+| `REAPER_MCP_LISTEN_MAX_USD` | Spending limit per server start, default `1` |
+
+On OpenRouter, requests only go to hosts that don't collect prompts. `REAPER_MCP_PROFILE=listening` loads just the tools needed to change effects, render and listen. What the model can and can't hear is in `prototypes/astra_listen/README.md`.
 
 ## ReaScript
 

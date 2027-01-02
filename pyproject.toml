@@ -59,6 +59,7 @@ select = ["F", "S"]
 # assert is how pytest tests are written - not a stripped-under-`-O`
 # production risk, since tests never ship or run with -O.
 "tests/*" = ["S101"]
+"prototypes/**/test_*.py" = ["S101"]
 
 [tool.hatch.build.targets.wheel]
 packages = ["reaper_mcp", "reaper_mcp_shared"]
