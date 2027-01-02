@@ -67,6 +67,27 @@ documented audio handling and distinguish these cases where possible.
 When finished, remove the experimental server:
 `codex mcp remove astra-listen-spike`.
 
+## A2. Listening test over an API (no REAPER, no MCP client)
+
+`listen_probe.py` sends generated sounds straight to an audio model and scores
+what it hears. This avoids the question of whether an MCP client passes audio
+on. Each round is 14 blind requests: counting beeps, left/right/centre, and
+pairs of the same loop where one thing was changed (EQ, reverb, compression,
+width, or nothing), at a strong and a subtle setting. Pairs are matched in
+loudness and their order is random. No recording of yours is ever sent.
+
+```powershell
+pip install -e ".[analysis]"
+python prototypes/astra_listen/listen_probe.py --dry-run --save clips
+$env:OPENROUTER_API_KEY = "..."   # never commit this
+python prototypes/astra_listen/listen_probe.py --rounds 3 --save results
+```
+
+`--provider openai` uses `OPENAI_API_KEY` instead, `--model` tries another
+model, and `--max-cost` (default $2) stops sending once that much is spent.
+Listen to the saved clips yourself too: a change you can't hear is not a fair
+question for the model. `expected.json` holds the answers.
+
 ## B. REAPER capture test (Windows PC, disposable project)
 
 1. REAPER: Options → Show REAPER resource path in explorer/finder. Copy
