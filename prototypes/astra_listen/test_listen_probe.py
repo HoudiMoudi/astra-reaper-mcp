@@ -60,6 +60,15 @@ class ListenProbeTests(unittest.TestCase):
             seen.add(trial.expected)
         self.assertEqual(seen, {"wider", "narrower"})
 
+    def test_which_question_points_at_the_changed_clip(self):
+        seen = set()
+        for trial in lp.build_trials(np.random.default_rng(3), 4, which=True):
+            if trial.kind.startswith("wider"):
+                widths = [width(clip) for clip in trial.clips]
+                self.assertEqual(trial.expected, "ab"[int(np.argmax(widths))])
+                seen.add(trial.expected)
+        self.assertEqual(seen, {"a", "b"})
+
     def test_clips_are_loudness_matched_and_identical_means_identical(self):
         trials = lp.build_trials(np.random.default_rng(5), 1)
         self.assertEqual(len(trials), 14)

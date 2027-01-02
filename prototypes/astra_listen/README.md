@@ -84,9 +84,28 @@ python prototypes/astra_listen/listen_probe.py --rounds 3 --save results
 ```
 
 `--provider openai` uses `OPENAI_API_KEY` instead, `--model` tries another
-model, and `--max-cost` (default $2) stops sending once that much is spent.
+model, `--which` asks the direct question, and `--max-cost` (default $2) stops sending once that much is spent.
 Listen to the saved clips yourself too: a change you can't hear is not a fair
 question for the model. `expected.json` holds the answers.
+
+### Results, 2027-01-02: GPT-6.3 Astra over OpenRouter, seed 20270102
+
+Synthetic loops, loudness-matched, about half a cent per request or less.
+
+| Change | "Which clip is ...?" strong / subtle (guessing 4 of 8) | "What changed?" strong / subtle (guessing 9%) |
+|---|---|---|
+| More compressed | 8/8, 8/8 | 4/4, 0/4 |
+| More reverb | 8/8, 8/8 | 4/4, 3/4 |
+| Brighter | 8/8, 7/8 | 0/4, 0/4 |
+| More bass | 5/8, 5/8 | 0/4, 0/4 |
+| Wider | 3/8, 6/8 | 0/4, 0/4 |
+
+It answered "centre" for every left or right beep, and "identical" for all
+eight identical pairs. So: ask about one named quality, not "what changed?",
+and take bass and stereo width from the analysis tools. The samples are small
+and the sounds are synthetic, so repeat this on real material before relying
+on it. Run one test at a time: OpenRouter reserves credit for requests in
+flight and refuses more with HTTP 402.
 
 ## B. REAPER capture test (Windows PC, disposable project)
 

@@ -201,8 +201,21 @@ def compare_trial(rng, change, strength) -> Trial:
                  "difference.", COMPARE_ANSWERS, expected)
 
 
-def build_trials(rng, rounds) -> list:
+def which_trial(rng, change, strength) -> Trial:
+    """Ask about one named quality, instead of leaving open what changed."""
+    trial = compare_trial(rng, change, strength)
+    trial.question = (f"These are two versions of the same loop, matched in loudness. "
+                      f"Which clip is or has {change.replace('_', ' ')}? One of them is.")
+    trial.answers, trial.expected = ["a", "b"], "b" if trial.expected == change else "a"
+    return trial
+
+
+def build_trials(rng, rounds, which=False) -> list:
     trials = []
+    if which:
+        trials = [which_trial(rng, change, strength) for _ in range(rounds)
+                  for change in OPPOSITE if change != "identical" for strength in STRENGTHS]
+        rounds = 0
     for _ in range(rounds):
         trials += [beep_trial(rng), side_trial(rng)]
         for change in OPPOSITE:
@@ -210,7 +223,7 @@ def build_trials(rng, rounds) -> list:
     return [trials[i] for i in rng.permutation(len(trials))]
 
 
-def build_request(trial, model, route=None) -> dict:
+def build_request(trial, model, route=None, effort=None) -> dict:
     content = []
     for label, clip in zip("AB", trial.clips):
         if len(trial.clips) > 1:
@@ -221,7 +234,9 @@ def build_request(trial, model, route=None) -> dict:
         f"{trial.question} Judge only by listening. Reply with JSON only: "
         f'{{"answer": "..."}}, where answer is one of: {", ".join(trial.answers)}.')})
     body = {"model": model, "input": [{"role": "user", "content": content}],
-            "max_output_tokens": 4000, "store": False}
+            "max_output_tokens": 2000, "store": False}
+    if effort:
+        body["reasoning"] = {"effort": effort}
     if route:
         body["provider"] = {"only": [route]}
     return body
@@ -240,11 +255,14 @@ def read_answer(response, answers):
 def send(url, key, body) -> dict:
     request = urllib.request.Request(  # noqa: S310 - url comes from PROVIDERS
         url, json.dumps(body).encode(), {"Authorization": f"Bearer {key}", "Content-Type": "application/json"})
-    try:
-        with urllib.request.urlopen(request, timeout=180) as reply:  # noqa: S310
-            return json.load(reply)
-    except urllib.error.HTTPError as e:
-        raise RuntimeError(f"HTTP {e.code}: {e.read(600).decode(errors='replace')}") from None
+    for last_try in (False, True):
+        try:
+            with urllib.request.urlopen(request, timeout=180) as reply:  # noqa: S310
+                return json.load(reply)
+        except urllib.error.HTTPError as e:
+            # OpenRouter answers 502 when the upstream model returned nothing.
+            if e.code != 502 or last_try:
+                raise RuntimeError(f"HTTP {e.code}: {e.read(600).decode(errors='replace')}") from None
 
 
 def cost_of(response) -> float:
@@ -298,7 +316,10 @@ def main() -> None:
     parser.add_argument("--provider", choices=PROVIDERS, default="openrouter")
     parser.add_argument("--model", help="default: GPT-6.3 Astra")
     parser.add_argument("--route", help="OpenRouter only: use just this upstream provider, e.g. openai")
+    parser.add_argument("--effort", help="reasoning effort, e.g. low or high (default: the model's own)")
     parser.add_argument("--rounds", type=int, default=1, help="14 requests each; use 3 or more for a real verdict")
+    parser.add_argument("--which", action="store_true",
+                        help="ask 'which clip is brighter, A or B?' instead of 'what changed?' (10 requests a round)")
     parser.add_argument("--max-cost", type=float, default=2.0, help="stop sending after this many dollars")
     parser.add_argument("--seed", type=int, help="repeat an earlier set of clips")
     parser.add_argument("--save", type=Path, help="write the clips and results to this folder")
@@ -315,7 +336,7 @@ def main() -> None:
         parser.error(f"set the {key_name} environment variable")
 
     seed = secrets.randbits(32) if args.seed is None else args.seed
-    trials = build_trials(np.random.default_rng(seed), args.rounds)
+    trials = build_trials(np.random.default_rng(seed), args.rounds, args.which)
     print(f"{len(trials)} requests, seed {seed}")
     if args.save:
         args.save.mkdir(parents=True, exist_ok=True)
@@ -326,10 +347,11 @@ def main() -> None:
         (args.save / "expected.json").write_text(json.dumps(key_file, indent=1), encoding="utf-8")
     if args.dry_run:
         return
-    results = run(trials, lambda t: send(url, key, build_request(t, model, args.route)), args.max_cost)
+    results = run(trials, lambda t: send(url, key, build_request(t, model, args.route, args.effort)), args.max_cost)
     print(f"{model} via {args.provider}\n\n{report(results)}")
     if args.save:
-        summary = {"model": model, "provider": args.provider, "route": args.route, "seed": seed, "results": results}
+        summary = {"model": model, "provider": args.provider, "route": args.route,
+                   "effort": args.effort, "which": args.which, "seed": seed, "results": results}
         (args.save / "results.json").write_text(json.dumps(summary, indent=1), encoding="utf-8")
 
 
